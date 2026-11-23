@@ -656,6 +656,7 @@ def build_cluster_efficiency_model(eff_blk):
                 bins=metric.zone_data.points,
                 labels=metric.zone_data.zones,
                 include_lowest=True,
+                precision=4,
             )
             eff_blk.zone_wells[metric.name] = zone_data  #  Storing zone data
             model_type = pm.model_inputs.config.zone_well_based_constraint_type
@@ -667,6 +668,7 @@ def build_cluster_efficiency_model(eff_blk):
                 bins=metric.zone_data.points,
                 labels=metric.zone_data.zones,
                 include_lowest=True,
+                precision=4,
             )
             pm.model_inputs.pairwise_metrics[cm.index()][
                 metric.name + "_zones"
