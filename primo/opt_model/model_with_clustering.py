@@ -586,27 +586,29 @@ class PluggingCampaignModel(ConcreteModel):
     # pylint: disable = attribute-defined-outside-init
     def _constrain_num_projects_in_campaign(self):
         """Adds constraints to restrict the number of projects in the campaign"""
-        params = self.model_inputs.config
+        min_num_projects = self.model_inputs.config.min_num_projects
+        max_num_projects = self.model_inputs.config.max_num_projects
+        fix_num_projects = self.model_inputs.config.fix_num_projects
 
-        if params.min_num_projects is not None and params.max_num_projects is not None:
+        if min_num_projects is not None and max_num_projects is not None:
             # If both values are specified, then check if the values are valid
-            if not params.min_num_projects <= params.max_num_projects:
+            if not min_num_projects <= max_num_projects:
                 raise ValueError(
-                    f"Specified min_num_projects ({params.min_num_projects}) is "
-                    f"greater than max_num_projects ({params.max_num_projects})"
+                    f"Specified min_num_projects ({min_num_projects}) is "
+                    f"greater than max_num_projects ({max_num_projects})"
                 )
 
-        if params.fix_num_projects is not None:
-            if params.fix_num_projects < len(self.cluster):
+        if fix_num_projects is not None:
+            if fix_num_projects < len(self.cluster):
                 # Require fewer number of projects than the number of clusters
                 LOGGER.info(
                     "Adding a constraint to fix the number of projects in the campaign"
                 )
                 self.limit_num_projects_in_campaign = Constraint(
-                    expr=sum(self.cluster[:].select_cluster) == params.fix_num_projects
+                    expr=sum(self.cluster[:].select_cluster) == fix_num_projects
                 )
 
-            elif params.fix_num_projects == len(self.cluster):
+            elif fix_num_projects == len(self.cluster):
                 # In this case, we need a project from all clusters
                 LOGGER.info(
                     "Required number of projects = number of clusters, so fixing all "
@@ -617,57 +619,51 @@ class PluggingCampaignModel(ConcreteModel):
 
             else:
                 raise ValueError(
-                    f"Required number of projects ({params.fix_num_projects}) is higher than "
+                    f"Required number of projects ({fix_num_projects}) is higher than "
                     f"the number of clusters ({len(self.cluster)})"
                 )
 
             # Additional data checks
-            if (
-                params.min_num_projects is not None
-                and params.min_num_projects > params.fix_num_projects
-            ):
+            if min_num_projects is not None and min_num_projects > fix_num_projects:
                 raise ValueError(
-                    f"Specified both min_num_projects ({params.min_num_projects}) and "
-                    f"fix_num_projects ({params.fix_num_projects}), but "
+                    f"Specified both min_num_projects ({min_num_projects}) and "
+                    f"fix_num_projects ({fix_num_projects}), but "
                     f"min_num_projects > fix_num_projects."
                 )
 
-            if (
-                params.max_num_projects is not None
-                and params.max_num_projects < params.fix_num_projects
-            ):
+            if max_num_projects is not None and max_num_projects < fix_num_projects:
                 raise ValueError(
-                    f"Specified both max_num_projects ({params.max_num_projects}) and "
-                    f"fix_num_projects ({params.fix_num_projects}), but "
+                    f"Specified both max_num_projects ({max_num_projects}) and "
+                    f"fix_num_projects ({fix_num_projects}), but "
                     f"max_num_projects < fix_num_projects."
                 )
 
             # Required constraints have been added, so return
             return
 
-        if params.min_num_projects is not None:
-            if params.min_num_projects > len(self.cluster):
+        if min_num_projects is not None:
+            if min_num_projects > len(self.cluster):
                 raise ValueError(
-                    f"Specified min_num_projects ({params.min_num_projects}) is "
+                    f"Specified min_num_projects ({min_num_projects}) is "
                     f"greater than the number of clusters ({len(self.cluster)})"
                 )
 
             self.lower_limit_num_projects_in_campaign = Constraint(
-                expr=sum(self.cluster[:].select_cluster) >= params.min_num_projects
+                expr=sum(self.cluster[:].select_cluster) >= min_num_projects
             )
 
-        if params.max_num_projects is not None:
-            if params.max_num_projects >= len(self.cluster):
+        if max_num_projects is not None:
+            if max_num_projects >= len(self.cluster):
                 LOGGER.warning(
-                    f"Specified max_num_projects ({params.max_num_projects}) is "
+                    f"Specified max_num_projects ({max_num_projects}) is "
                     f"greater than the number of clusters ({len(self.cluster)})."
                     f"\n\tSetting max_num_projects to None."
                 )
-                params.max_num_projects = None
+                self.model_inputs.config.max_num_projects = None
 
             else:
                 self.upper_limit_num_projects_in_campaign = Constraint(
-                    expr=sum(self.cluster[:].select_cluster) <= params.max_num_projects
+                    expr=sum(self.cluster[:].select_cluster) <= max_num_projects
                 )
 
     def get_optimal_campaign(self):
