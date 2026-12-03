@@ -1606,3 +1606,176 @@ def test_override_re_optimization_exhaustive_remove_wells(get_mdl_input_exhausti
 
     # Update the model input based on the override selection
     opt_mdl_inputs.update_cluster(override_selections)
+
+
+def test_fix_num_projects_option(get_column_names):
+    """
+    Test that the optimization model is constructed and solved correctly.
+    """
+    im_metrics, col_names, filename = get_column_names
+
+    # Create the well data object
+    wd = WellData(data=filename, column_names=col_names, impact_metrics=im_metrics)
+
+    # Partition the wells as gas/oil
+    gas_oil_wells = wd.get_gas_oil_wells
+    wd_gas = gas_oil_wells["gas"]
+
+    # Mobilization cost
+    mobilization_cost = {1: 120000, 2: 210000, 3: 280000, 4: 350000}
+    for n_wells in range(5, len(wd_gas) + 1):
+        mobilization_cost[n_wells] = n_wells * 84000
+
+    # Compute priority scores
+    wd_gas.compute_priority_scores()
+
+    # Formulate the optimization problem
+    opt_mdl_inputs = OptModelInputs(
+        well_data=wd_gas,
+        total_budget=5040000,  # 3.25 million USD
+        mobilization_cost=mobilization_cost,
+        threshold_distance=20,
+        objective_weight_impact=100,
+    )
+
+    # Test invalid fix_num_projects option
+    # Dataset is clustered into 42 clusters. So, setting a number
+    # higher than that should throw an error
+    opt_mdl_inputs.config.fix_num_projects = 45
+    with pytest.raises(
+        ValueError,
+        match=(
+            "Required number of projects \\(45\\) is higher than "
+            "the number of clusters \\(42\\)"
+        ),
+    ):
+        opt_mdl_inputs.build_optimization_model()
+
+    opt_mdl_inputs.config.min_num_projects = 30
+    opt_mdl_inputs.config.fix_num_projects = 25
+    with pytest.raises(
+        ValueError,
+        match=(
+            "Specified both min_num_projects \\(30\\) and fix_num_projects "
+            "\\(25\\), but min_num_projects > fix_num_projects."
+        ),
+    ):
+        opt_mdl_inputs.build_optimization_model()
+
+    opt_mdl_inputs.config.min_num_projects = None
+    opt_mdl_inputs.config.max_num_projects = 20
+    with pytest.raises(
+        ValueError,
+        match=(
+            "Specified both max_num_projects \\(20\\) and fix_num_projects "
+            "\\(25\\), but max_num_projects < fix_num_projects."
+        ),
+    ):
+        opt_mdl_inputs.build_optimization_model()
+
+    opt_mdl_inputs.config.max_num_projects = None
+    opt_mdl_inputs.config.fix_num_projects = 6
+    opt_mdl_inputs.build_optimization_model()
+    opt_campaign = opt_mdl_inputs.solve_model(solver="highs")
+
+    assert len(opt_campaign) == 6
+    assert hasattr(opt_mdl_inputs.optimization_model, "limit_num_projects_in_campaign")
+    for blk in opt_mdl_inputs.optimization_model.cluster.values():
+        assert not blk.select_cluster.is_fixed()
+
+    # Fix number of projects = number of clusters
+    opt_mdl_inputs.config.fix_num_projects = 42
+    opt_mdl_inputs.build_optimization_model()
+    opt_campaign = opt_mdl_inputs.solve_model(solver="highs")
+
+    assert len(opt_campaign) == 42
+    assert not hasattr(
+        opt_mdl_inputs.optimization_model, "limit_num_projects_in_campaign"
+    )
+    for blk in opt_mdl_inputs.optimization_model.cluster.values():
+        assert blk.select_cluster.is_fixed()
+        assert blk.select_cluster.value == pytest.approx(1)
+
+
+def test_min_max_num_projects_options(caplog, get_column_names):
+    """
+    Test that the optimization model is constructed and solved correctly.
+    """
+    im_metrics, col_names, filename = get_column_names
+
+    # Create the well data object
+    wd = WellData(data=filename, column_names=col_names, impact_metrics=im_metrics)
+
+    # Partition the wells as gas/oil
+    gas_oil_wells = wd.get_gas_oil_wells
+    wd_gas = gas_oil_wells["gas"]
+
+    # Mobilization cost
+    mobilization_cost = {1: 120000, 2: 210000, 3: 280000, 4: 350000}
+    for n_wells in range(5, len(wd_gas) + 1):
+        mobilization_cost[n_wells] = n_wells * 84000
+
+    # Compute priority scores
+    wd_gas.compute_priority_scores()
+
+    # Formulate the optimization problem
+    opt_mdl_inputs = OptModelInputs(
+        well_data=wd_gas,
+        total_budget=5040000,  # 3.25 million USD
+        mobilization_cost=mobilization_cost,
+        threshold_distance=20,
+        objective_weight_impact=100,
+    )
+
+    opt_mdl_inputs.config.min_num_projects = 20
+    opt_mdl_inputs.config.max_num_projects = 10
+    with pytest.raises(
+        ValueError,
+        match=(
+            "Specified min_num_projects \\(20\\) is "
+            "greater than max_num_projects \\(10\\)"
+        ),
+    ):
+        opt_mdl_inputs.build_optimization_model()
+
+    opt_mdl_inputs.config.min_num_projects = 50
+    opt_mdl_inputs.config.max_num_projects = None
+    with pytest.raises(
+        ValueError,
+        match=(
+            "Specified min_num_projects \\(50\\) is "
+            "greater than the number of clusters \\(42\\)"
+        ),
+    ):
+        opt_mdl_inputs.build_optimization_model()
+
+    opt_mdl_inputs.config.min_num_projects = None
+    opt_mdl_inputs.config.max_num_projects = 50
+    assert (
+        "Specified max_num_projects (50) is "
+        "greater than the number of clusters (42)."
+        "\n\tSetting max_num_projects to None."
+    ) not in caplog.text
+
+    opt_mdl_inputs.build_optimization_model()
+    assert (
+        "Specified max_num_projects (50) is "
+        "greater than the number of clusters (42)."
+        "\n\tSetting max_num_projects to None."
+    ) in caplog.text
+    assert not hasattr(
+        opt_mdl_inputs.optimization_model, "upper_limit_num_projects_in_campaign"
+    )
+    assert opt_mdl_inputs.config.max_num_projects is None
+
+    opt_mdl_inputs.config.min_num_projects = 15
+    opt_mdl_inputs.config.max_num_projects = 30
+    opt_mdl_inputs.build_optimization_model()
+    assert hasattr(
+        opt_mdl_inputs.optimization_model, "lower_limit_num_projects_in_campaign"
+    )
+    assert hasattr(
+        opt_mdl_inputs.optimization_model, "upper_limit_num_projects_in_campaign"
+    )
+    opt_campaign = opt_mdl_inputs.solve_model(solver="highs")
+    assert len(opt_campaign) == 15
