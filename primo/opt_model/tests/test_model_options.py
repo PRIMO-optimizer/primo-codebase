@@ -1632,7 +1632,7 @@ def test_fix_num_projects_option(get_column_names):
     # Formulate the optimization problem
     opt_mdl_inputs = OptModelInputs(
         well_data=wd_gas,
-        total_budget=5040000,  # 3.25 million USD
+        total_budget=5040000,  # 120,000 * 42 = 5,040,000
         mobilization_cost=mobilization_cost,
         threshold_distance=20,
         objective_weight_impact=100,
@@ -1721,7 +1721,7 @@ def test_min_max_num_projects_options(caplog, get_column_names):
     # Formulate the optimization problem
     opt_mdl_inputs = OptModelInputs(
         well_data=wd_gas,
-        total_budget=5040000,  # 3.25 million USD
+        total_budget=5040000,  # 120,000 * 42 = 5,040,000
         mobilization_cost=mobilization_cost,
         threshold_distance=20,
         objective_weight_impact=100,
