@@ -199,10 +199,22 @@ def model_config() -> ConfigDict:
         ),
     )
     config.declare(
+        "min_num_projects",
+        ConfigValue(
+            domain=PositiveInt, doc="Minimum number of projects required in a campaign"
+        ),
+    )
+    config.declare(
         "max_num_projects",
         ConfigValue(
-            domain=NonNegativeInt,
+            domain=PositiveInt,
             doc="Maximum number of projects admissible in a campaign",
+        ),
+    )
+    config.declare(
+        "fix_num_projects",
+        ConfigValue(
+            domain=PositiveInt, doc="Number of projects required in a campaign"
         ),
     )
 
