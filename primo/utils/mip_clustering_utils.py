@@ -138,7 +138,7 @@ class MIPNonOverlappingClustering:
         """
         solver_name = kwargs.pop("solver_name", "gurobi_persistent")
 
-        if solver_name == "gurobi_persistent":
+        if solver_name in ("gurobi", "gurobi_direct", "gurobi_persistent"):
             solver = pyo.SolverFactory("gurobi_persistent")
             solver.set_instance(model)
 
